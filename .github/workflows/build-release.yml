@@ -1,0 +1,50 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 校验二进制哈希与文件编码
+        run: python tools/build_skill_package.py --out dist
+
+      - name: 冒烟测试
+        run: |
+          chmod +x bin/linux-x64/aria2c
+          python scripts/aria2dl.py doctor --json
+          python scripts/aria2dl.py get https://raw.githubusercontent.com/aria2/aria2/master/NEWS -d /tmp/smoke --json
+
+      - name: 校验产物
+        run: |
+          ls -la dist
+          python - <<'EOF'
+          import glob, os
+          files = glob.glob("dist/*.zip")
+          assert len(files) == 1, files
+          assert os.path.getsize(files[0]) > 8 * 1024 * 1024, "技能包过小，二进制可能缺失"
+          print("产物:", files[0], os.path.getsize(files[0]), "字节")
+          EOF
+
+      - name: 发布 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          NOTES="docs/releases/${GITHUB_REF_NAME}.md"
+          if [ -f "$NOTES" ]; then
+            gh release create "$GITHUB_REF_NAME" dist/*.zip --title "$GITHUB_REF_NAME" --notes-file "$NOTES"
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.zip --title "$GITHUB_REF_NAME" --generate-notes
+          fi

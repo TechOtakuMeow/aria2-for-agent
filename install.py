@@ -1,0 +1,122 @@
+# -*- coding: utf-8 -*-
+# aria2-for-agent · 技能安装器
+# Copyright (C) 2026 TechOtakuMeow
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""把这份技能装进本机已有的 AI agent。
+
+技能名、版本从同目录 SKILL.md 读。这个脚本只负责复制，不改任何配置。
+
+    python install.py                 # 探测目录，逐个确认
+    python install.py --yes           # 全部装上，不问
+    python install.py --list          # 只列出探测结果
+    python install.py --dest <目录>   # 只装到指定目录（父目录即技能根）
+"""
+import argparse
+import io
+import os
+import re
+import shutil
+import stat
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+CANDIDATES = [
+    ("~/.workbuddy/skills", "WorkBuddy / CodeBuddy"),
+    ("~/.qclaw/skills", "QClaw / OpenClaw"),
+    ("~/.claude/skills", "Claude Code"),
+    ("./.workbuddy/skills", "当前目录（项目级）"),
+    ("./.claude/skills", "当前目录（项目级）"),
+]
+
+SKIP = {"__pycache__", ".DS_Store", "install.py"}
+
+
+def read_meta():
+    name, version = "aria2-for-agent", "?"
+    try:
+        with io.open(os.path.join(HERE, "SKILL.md"), encoding="utf-8") as fh:
+            head = fh.read(4000)
+    except OSError:
+        return name, version
+    for line in head.splitlines():
+        m = re.match(r"^(name|version):\s*(.+?)\s*$", line)
+        if m:
+            if m.group(1) == "name":
+                name = m.group(2)
+            else:
+                version = m.group(2)
+    return name, version
+
+
+def detect():
+    found = []
+    for raw, label in CANDIDATES:
+        path = os.path.abspath(os.path.expanduser(raw))
+        parent = os.path.dirname(path)
+        if os.path.isdir(parent):
+            found.append((path, label))
+    return found
+
+
+def copy_to(path, force):
+    dest = os.path.join(path, NAME)
+    if os.path.isdir(dest):
+        if not force:
+            print("  已存在，跳过：%s（要覆盖加 --force）" % dest)
+            return False
+        shutil.rmtree(dest)
+    os.makedirs(path, exist_ok=True)
+    shutil.copytree(HERE, dest, ignore=lambda _d, names: [n for n in names if n in SKIP])
+    for base, _dirs, files in os.walk(os.path.join(dest, "bin")):
+        for fname in files:
+            if fname.startswith("aria2c"):
+                full = os.path.join(base, fname)
+                os.chmod(full, os.stat(full).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    print("  已装到 %s" % dest)
+    return True
+
+
+def main():
+    global NAME
+    NAME, version = read_meta()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--yes", action="store_true", help="不问，全部装")
+    parser.add_argument("--force", action="store_true", help="覆盖已存在的同名技能")
+    parser.add_argument("--list", action="store_true", help="只列探测结果")
+    parser.add_argument("--dest", help="只装到指定目录的父级")
+    args = parser.parse_args()
+
+    print("技能：%s %s" % (NAME, version))
+    targets = detect()
+    if args.dest:
+        targets = [(os.path.abspath(os.path.expanduser(args.dest)), "指定")]
+    if not targets:
+        print("没找到可用的技能目录，用 --dest 指定。")
+        return 1
+
+    print("探测到：")
+    for path, label in targets:
+        print("  [%s] %s" % (label, path))
+    if args.list:
+        return 0
+
+    installed = 0
+    for path, label in targets:
+        if args.yes:
+            answer = "y"
+        else:
+            try:
+                answer = input("装到 %s? [y/N] " % label).strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                break
+        if answer == "y" and copy_to(path, args.force):
+            installed += 1
+
+    if installed:
+        print("\n装好了。重启会话或新开一个对话后生效。")
+    return 0 if installed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

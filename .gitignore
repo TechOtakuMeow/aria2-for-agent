@@ -1,0 +1,15 @@
+# 构建与缓存
+.cache/
+dist/
+
+# 工作区记忆
+.workbuddy/
+
+# 运行期文件
+*.log
+__pycache__/
+*.pyc
+.DS_Store
+
+# 临时文件
+*.tmp
