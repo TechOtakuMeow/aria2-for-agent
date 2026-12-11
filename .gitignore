@@ -14,8 +14,8 @@ __pycache__/
 # 临时文件
 *.tmp
 
-# 首次运行时从 .xz 解压出的二进制，不进仓库
-bin/*/aria2c
-bin/*/aria2c.exe
-bin/ca-certificates.crt
-bin/**/*.part
+# 首次运行时从 .xz / tar.xz 解压出的文件，不进仓库
+scripts/*/aria2c
+scripts/*/aria2c.exe
+scripts/ca-certificates.crt
+scripts/**/*.part

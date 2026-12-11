@@ -14,7 +14,14 @@ AI 默认的下载姿势通常是单连接 `curl`：大文件慢，断了从头�
 
 ## 怎么装
 
-下载 Release 里的 `aria2-for-agent-<版本>-skill.zip`，解压后：
+两种包，内容一样，区别只在二进制什么时候到手：
+
+| 包 | 大小 | 适合谁 |
+| --- | --- | --- |
+| `aria2-for-agent-1.0.0-full.zip` | 8.6 MB | 从 GitHub 下，离线开箱，装完就能用 |
+| `aria2-for-agent-1.0.0-skill.zip` | 约 60 KB | SkillHub 上架用（平台不收二进制），首次下载时自动取 8.6 MB 内核 |
+
+解压后：
 
 ```bash
 python install.py
@@ -22,7 +29,7 @@ python install.py
 
 脚本会探测本机的技能目录（WorkBuddy / QClaw / Claude Code），确认后复制。也可以手动把整个目录放到 `~/.workbuddy/skills/aria2-for-agent`。
 
-装完**新开一个会话**，技能才会被扫描到。
+装完**新开一个会话**，技能才会被扫描到。轻量包首次使用时需要联网拉一次内核，之后完全离线。
 
 ## 怎么用
 
@@ -66,7 +73,7 @@ python scripts/aria2dl.py cancel <任务ID>
 | `macos-arm64/aria2c` | Apple Silicon | jingjingxyk 静态构建 |
 | `macos-x64/aria2c` | Intel Mac | jingjingxyk 静态构建 |
 
-四个平台的二进制打在一个 `bin/aria2c-bundle.tar.xz` 里，首次运行时按当前平台提取（约 3 秒，只一次）。这样整个包 8.6 MB，压进 SkillHub 的 10 MB 上限。来源与 SHA-256 见 `references/binaries.md`。
+四个平台的二进制打在一个 `scripts/aria2c-bundle.tar.xz` 里，首次运行时按当前平台提取（约 3 秒，只一次）。这样整个包 8.6 MB，压进 SkillHub 的 10 MB 上限。来源与 SHA-256 见 `references/binaries.md`。
 
 ## 出问题怎么办
 
@@ -79,7 +86,7 @@ python scripts/aria2dl.py cancel <任务ID>
 | `code: 9` | 磁盘满，换目录 |
 | `code: 19` | 解析失败，检查网络或代理 |
 | `code: 8` | 服务器不支持续传，删掉残留 `.aria2` 文件重下 |
-| macOS 首次运行被拦截 | `xattr -d com.apple.quarantine bin/macos-arm64/aria2c` |
+| macOS 首次运行被拦截 | `xattr -d com.apple.quarantine scripts/macos-arm64/aria2c` |
 
 不支持 BT 种子、磁力链接和视频网站流媒体。要下视频用 yt-dlp 类工具。
 

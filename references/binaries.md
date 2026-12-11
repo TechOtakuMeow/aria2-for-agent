@@ -4,13 +4,13 @@
 
 ## 为什么打成一个包
 
-四平台二进制分开压 xz 是 10.36 MB，加证书和脚本 10.5 MB，压不进 SkillHub 的 10 MB 上限。打成一个 tar.xz 单流后，xz 能跨文件复用字典——两个 mac 构建大部分相同，重复部分被吃掉——总量降到 8.46 MB。
+四平台二进制分开压 xz 是 10.36 MB，加证书和脚本 10.5 MB，压不进 SkillHub 的 10 MB 上限。打成一个 tar.xz 单流后，xz 能跨文件复用字典——两个 mac 构建大部分相同，重复部分被吃掉——总量降到 8.56 MB（含证书）。
 
 代价是首次提取要先解压到目标位置（最慢约 3 秒），只发生一次，之后直接用解压出的可执行文件。
 
 ## 内容
 
-`bin/aria2c-bundle.tar.xz`（8.46 MB，sha256 `8e34a99f…e4822`）：
+`scripts/aria2c-bundle.tar.xz`（8.56 MB，sha256 `71580127…ba583`）：
 
 | 成员 | 平台 | 解压后 | SHA-256 | 来源 |
 | --- | --- | --- | --- | --- |
@@ -19,7 +19,7 @@
 | `macos-arm64/aria2c` | Apple Silicon | 6.24 MB | `bde54d61…00b4381` | jingjingxyk/build-static-aria2 v1.1.0 |
 | `macos-x64/aria2c` | Intel Mac | 6.38 MB | `29229cbc…bcdd02` | jingjingxyk/build-static-aria2 v1.1.0 |
 
-`bin/ca-certificates.crt.xz`（0.10 MB，sha256 `4cb42b86…a0d64`）：Mozilla 根证书，来自 curl.se/ca/cacert.pem。
+| `ca-certificates.crt` | 通用 | 0.18 MB | `e356a521…2f12` | curl.se/ca/cacert.pem（Mozilla 根证书） |
 
 完整哈希、成员哈希和每个成员的上游地址在 `tools/binaries.json`。打包脚本核对 bundle 与证书的 sha256，不一致直接失败。
 
@@ -30,16 +30,16 @@ aria2 官方 Release 的 Windows 构建使用 WinTLS，`--ca-certificate` 会被
 ## CA 证书怎么用
 
 - **Windows**：不使用包内证书，`--ca-certificate` 不传，走系统信任库。`doctor` 会显示「系统信任库（WinTLS）」。
-- **Linux / macOS**：静态构建没有系统证书路径，统一传 `--ca-certificate=bin/ca-certificates.crt`（首次使用时从 .xz 解压）。文件过期后 HTTPS 站点会报证书错误，换一份新的 `cacert.pem` 即可。
+- **Linux / macOS**：静态构建没有系统证书路径，统一传 `--ca-certificate=scripts/ca-certificates.crt`（首次使用时从 bundle 取出；轻量包取到 `~/.aria2dl`）。文件过期后 HTTPS 站点会报证书错误，换一份新的 `cacert.pem` 即可。
 
 ## 许可
 
-aria2 为 GPL-2.0-or-later，全文见 `bin/COPYING`。本技能代码为 GPL-3.0-or-later，见仓库根 `LICENSE.md`。分发包含二进制的技能包时，两份许可证都要保留。
+aria2 为 GPL-2.0-or-later，全文见 `references/COPYING.md`。本技能代码为 GPL-3.0-or-later，见仓库根 `LICENSE.md`。分发包含二进制的技能包时，两份许可证都要保留。
 
 ## 升级二进制
 
 1. 下载对应平台的新构建，解压出 `aria2c` / `aria2c.exe`
-2. 替换 bundle 里的对应成员（重打 `bin/aria2c-bundle.tar.xz`）
+2. 替换 bundle 里的对应成员（重打 `scripts/aria2c-bundle.tar.xz`）
 3. 计算成员 sha256 与 bundle 整体 sha256，更新 `tools/binaries.json`
 4. 更新本文件的表格
 5. 升 `SKILL.md` 的 `version`（包内容变了）

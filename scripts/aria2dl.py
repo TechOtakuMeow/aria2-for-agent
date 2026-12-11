@@ -31,6 +31,8 @@ import uuid
 VERSION = "1.0.0"
 NAME = "aria2-for-agent"
 BUNDLE_NAME = "aria2c-bundle.tar.xz"
+BUNDLE_SHA256 = "71580127921a5b26a638f3c4659155009b2e58004d125fe7fa0b49d649fba583"
+BUNDLE_URL = "https://github.com/TechOtakuMeow/aria2-for-agent/releases/download/v{version}/aria2c-bundle.tar.xz"
 
 DEFAULT_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -77,12 +79,18 @@ EXIT_REASONS = {
 # ---------------------------------------------------------------- 环境探测
 
 def tool_root():
-    """bin/ 所在目录。源码布局是仓库根，包内布局是 scripts/ 的上一级。"""
+    """scripts/ 所在目录。源码布局是仓库根，包内布局是 scripts/ 的上一级。"""
     here = os.path.dirname(os.path.abspath(__file__))
     for cand in (here, os.path.dirname(here)):
-        if os.path.isdir(os.path.join(cand, "bin")):
+        if os.path.isdir(os.path.join(cand, "scripts")):
             return cand
     return os.path.dirname(here)
+
+
+def binary_dir(root, tag=None):
+    """二进制与证书所在目录。SkillHub 版放在 scripts/ 下（平台只收文本目录）。"""
+    base = os.path.join(root, "scripts")
+    return os.path.join(base, tag) if tag else base
 
 
 def platform_tag():
@@ -102,20 +110,11 @@ def exe_name():
     return "aria2c.exe" if os.name == "nt" else "aria2c"
 
 
-def extract_from_bundle(root, tag):
-    """从 bin/aria2c-bundle.tar.xz 提取当前平台的 aria2c 到 bin/<tag>/。
-
-    四个平台的二进制打成一个 tar.xz 单流，共用压缩字典，比分散存放省 1.8 MB。
-    提取一个成员要先解压到它所在位置，最慢约 3 秒，只发生一次。
-    """
-    bundle = os.path.join(root, "bin", BUNDLE_NAME)
-    if not os.path.isfile(bundle):
-        return None
-    target = os.path.join(root, "bin", tag, exe_name())
+def extract_member(bundle, member, target):
+    """从 bundle 提取 member 到 target。原子替换，失败不留半截文件。"""
     if os.path.isfile(target):
         make_executable(target)
         return target
-    member = "%s/%s" % (tag, exe_name())
     tmp = target + ".part"
     try:
         os.makedirs(os.path.dirname(target), exist_ok=True)
@@ -143,7 +142,7 @@ def extract_from_bundle(root, tag):
 
 
 def find_aria2(explicit=None):
-    """返回 (路径, 来源)。先看包内（首次从 bundle 提取），再看 PATH。"""
+    """返回 (路径, 来源)。顺序：包内 → 用户缓存 → 按需下载 → PATH。"""
     if explicit:
         path = os.path.abspath(explicit)
         return (path, "指定") if os.path.isfile(path) else (None, None)
@@ -153,12 +152,23 @@ def find_aria2(explicit=None):
         for cand_tag in (tag, "win-x64" if tag == "win-arm64" else None):
             if not cand_tag:
                 continue
-            path = os.path.join(root, "bin", cand_tag, exe_name())
+            # 包内已提取
+            path = os.path.join(binary_dir(root, cand_tag), exe_name())
             if os.path.isfile(path):
                 make_executable(path)
                 return path, "随包"
-            if extract_from_bundle(root, cand_tag):
+            bundle = os.path.join(binary_dir(root), BUNDLE_NAME)
+            if os.path.isfile(bundle) and extract_member(bundle, "%s/%s" % (cand_tag, exe_name()), path):
                 return path, "随包"
+            # 用户缓存（SkillHub 轻量包首次使用后放在这里）
+            cached = os.path.join(data_dir(), "bin", cand_tag, exe_name())
+            if os.path.isfile(cached):
+                make_executable(cached)
+                return cached, "缓存"
+            # 轻量包：没有随包二进制，取一次并缓存
+            bundle = ensure_bundle(root)
+            if bundle and extract_member(bundle, "%s/%s" % (cand_tag, exe_name()), cached):
+                return cached, "已下载"
     for name in ("aria2c", "aria2c.exe"):
         found = shutil.which(name)
         if found:
@@ -171,16 +181,24 @@ def find_ca():
         # Windows 构建走 WinTLS，用系统信任库，自定义 CA 文件会被忽略。
         return None
     root = tool_root()
-    bundled = os.path.join(root, "bin", "ca-certificates.crt")
-    if ensure_extracted(bundled):
-        return bundled
-    candidates = [
+    local = os.path.join(binary_dir(root), "ca-certificates.crt")
+    if os.path.isfile(local):
+        return local
+    cached = os.path.join(data_dir(), "ca-certificates.crt")
+    if os.path.isfile(cached):
+        return cached
+    bundle = os.path.join(binary_dir(root), BUNDLE_NAME)
+    if os.path.isfile(bundle) and extract_member(bundle, "ca-certificates.crt", local):
+        return local
+    bundle = ensure_bundle(root)
+    if bundle and extract_member(bundle, "ca-certificates.crt", cached):
+        return cached
+    for path in (
         "/etc/ssl/certs/ca-certificates.crt",
         "/etc/pki/tls/certs/ca-bundle.crt",
         "/usr/local/etc/openssl/cert.pem",
-    ]
-    for path in candidates:
-        if path and os.path.isfile(path):
+    ):
+        if os.path.isfile(path):
             return path
     return None
 
@@ -190,31 +208,6 @@ def make_executable(path):
         mode = os.stat(path).st_mode
         if not mode & 0o111:
             os.chmod(path, mode | 0o755)
-
-
-def ensure_extracted(target):
-    """包里二进制以 .xz 存放，首次使用时解压到 target。原子替换，失败不留半截文件。"""
-    if os.path.isfile(target):
-        make_executable(target)
-        return True
-    xz = target + ".xz"
-    if not os.path.isfile(xz):
-        return False
-    tmp = target + ".part"
-    try:
-        with lzma.open(xz) as src, open(tmp, "wb") as dst:
-            shutil.copyfileobj(src, dst, 1 << 20)
-        os.replace(tmp, target)
-        make_executable(target)
-        return True
-    except (OSError, lzma.LZMAError) as exc:
-        if os.path.exists(tmp):
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
-        sys.stderr.write("解压 %s 失败：%s\n" % (xz, exc))
-        return False
 
 
 def aria2_version(exe):
@@ -307,6 +300,76 @@ def tasks_dir():
     path = os.path.join(os.path.expanduser("~"), ".aria2dl", "tasks")
     os.makedirs(path, exist_ok=True)
     return path
+
+
+def data_dir():
+    path = os.path.join(os.path.expanduser("~"), ".aria2dl")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def sha256_file(path):
+    import hashlib
+
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def download_bundle(url, dest):
+    """下载 bundle 到 dest，校验 sha256 后原子替换。urllib 足够，此时还没有 aria2。"""
+    import urllib.request
+
+    tmp = dest + ".part"
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    sys.stderr.write("首次使用，正在下载 aria2 内核（8.5 MB）…\n")
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": DEFAULT_UA})
+        with urllib.request.urlopen(req, timeout=60) as resp, open(tmp, "wb") as out:
+            total = int(resp.headers.get("Content-Length") or 0)
+            done = 0
+            while True:
+                chunk = resp.read(1 << 16)
+                if not chunk:
+                    break
+                out.write(chunk)
+                done += len(chunk)
+                if total and done % (1 << 20) < (1 << 16):
+                    sys.stderr.write("\r  已下载 %d%%" % (done * 100 // total))
+    except Exception as exc:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        sys.stderr.write("\n下载失败：%s\n" % exc)
+        return None
+    sys.stderr.write("\n")
+
+    got = sha256_file(tmp)
+    if got != BUNDLE_SHA256:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        sys.stderr.write("校验失败：期望 %s，实际 %s\n" % (BUNDLE_SHA256[:12], got[:12]))
+        return None
+    os.replace(tmp, dest)
+    return dest
+
+
+def ensure_bundle(root):
+    """定位可用的 bundle：包内 → 用户缓存 → 下载。"""
+    local = os.path.join(binary_dir(root), BUNDLE_NAME)
+    if os.path.isfile(local):
+        return local
+    cached = os.path.join(data_dir(), "cache", BUNDLE_NAME)
+    if os.path.isfile(cached) and sha256_file(cached) == BUNDLE_SHA256:
+        return cached
+    url = os.environ.get("ARIA2FA_BUNDLE_URL") or BUNDLE_URL.format(version=VERSION)
+    return download_bundle(url, cached)
 
 
 # ---------------------------------------------------------------- aria2 调用

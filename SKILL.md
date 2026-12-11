@@ -121,7 +121,7 @@ python scripts/aria2dl.py doctor --json
 
 ## 🧰 平台与随包二进制
 
-`bin/aria2c-bundle.tar.xz` 一个文件装四个平台的 aria2c，首次运行时按当前平台提取到 `bin/<平台>/`，最慢约 3 秒，只发生一次：
+`scripts/aria2c-bundle.tar.xz` 一个文件装四个平台的 aria2c，首次运行时按当前平台提取到 `scripts/<平台>/`，最慢约 3 秒，只发生一次：
 
 | bundle 内路径 | 平台 |
 | --- | --- |
@@ -130,11 +130,15 @@ python scripts/aria2dl.py doctor --json
 | `macos-arm64/aria2c` | Apple Silicon |
 | `macos-x64/aria2c` | Intel Mac |
 
-四个构建打成一个 xz 单流是为省体积：分开压 10.36 MB，合成后 8.46 MB，刚好压进 SkillHub 的 10 MB 上限。
+四个构建打成一个 xz 单流是为省体积：分开压 10.36 MB，合成后 8.56 MB，刚好压进 SkillHub 的 10 MB 上限。
+
+**首次使用**：完整包（GitHub 那份）直接把二进制取出来；轻量包（SkillHub 那份）不含二进制，第一次下载时会从 GitHub Release 取 8.56 MB 的 bundle，校验 SHA-256 后缓存到 `~/.aria2dl`。这一步需要联网，之后完全离线。第一次跑 `get` 如果卡在“正在下载 aria2 内核”，是正常现象，等它完成即可。
+
+GitHub 直连慢时，用 `github-download-auto-selector` 拿一个加速前缀，设到环境变量 `ARIA2FA_BUNDLE_URL` 再跑：值必须是完整的 bundle 地址，校验不会跳过。
 
 当前平台不在表内时，脚本回退到 PATH 里的 `aria2c`。两个都没有会明确报错，并给出对应平台的安装命令。
 
-**CA 证书**：包内带 `bin/ca-certificates.crt.xz`（Mozilla 根证书），首次使用时解压，供 Linux 与 macOS 的静态构建做 HTTPS 校验；Windows 构建使用系统信任库，忽略该文件。遇到 `SSL/TLS handshake failure` 且确认站点正常时，先换源或问用户，别默认关校验。
+**CA 证书**：Mozilla 根证书（`ca-certificates.crt`）也在同一个 bundle 里，首次运行时一并取出，供 Linux 与 macOS 的静态构建做 HTTPS 校验；Windows 构建使用系统信任库，忽略该文件。遇到 `SSL/TLS handshake failure` 且确认站点正常时，先换源或问用户，别默认关校验。
 
 ## 📄 许可
 
