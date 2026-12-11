@@ -13,6 +13,7 @@
 """
 import argparse
 import io
+import lzma
 import os
 import re
 import shutil
@@ -29,7 +30,11 @@ CANDIDATES = [
     ("./.claude/skills", "当前目录（项目级）"),
 ]
 
-SKIP = {"__pycache__", ".DS_Store", "install.py"}
+SKIP = {
+    "__pycache__", ".DS_Store", "install.py",
+    ".git", ".github", ".cache", ".workbuddy", "dist", "tools", "docs",
+    "README.md", ".gitignore", ".gitattributes",
+}
 
 
 def read_meta():
@@ -59,8 +64,33 @@ def detect():
     return found
 
 
+def unpack_binaries(dest):
+    """包里二进制是 .xz，装完解压成可执行文件；原 .xz 留着不影响。"""
+    count = 0
+    for base, _dirs, files in os.walk(os.path.join(dest, "bin")):
+        for fname in files:
+            if not fname.endswith(".xz"):
+                continue
+            src = os.path.join(base, fname)
+            target = src[:-3]
+            if os.path.isfile(target):
+                continue
+            try:
+                with lzma.open(src) as fh, open(target + ".part", "wb") as out:
+                    shutil.copyfileobj(fh, out, 1 << 20)
+                os.replace(target + ".part", target)
+                os.chmod(target, os.stat(target).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+                count += 1
+            except (OSError, lzma.LZMAError) as exc:
+                print("  解压 %s 失败：%s" % (fname, exc))
+    return count
+
+
 def copy_to(path, force):
     dest = os.path.join(path, NAME)
+    if os.path.abspath(dest).startswith(os.path.abspath(HERE) + os.sep):
+        print("  目标在技能目录内部，拒绝：%s" % dest)
+        return False
     if os.path.isdir(dest):
         if not force:
             print("  已存在，跳过：%s（要覆盖加 --force）" % dest)
@@ -68,11 +98,7 @@ def copy_to(path, force):
         shutil.rmtree(dest)
     os.makedirs(path, exist_ok=True)
     shutil.copytree(HERE, dest, ignore=lambda _d, names: [n for n in names if n in SKIP])
-    for base, _dirs, files in os.walk(os.path.join(dest, "bin")):
-        for fname in files:
-            if fname.startswith("aria2c"):
-                full = os.path.join(base, fname)
-                os.chmod(full, os.stat(full).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    unpack_binaries(dest)
     print("  已装到 %s" % dest)
     return True
 

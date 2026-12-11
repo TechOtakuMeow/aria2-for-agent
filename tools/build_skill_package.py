@@ -114,6 +114,8 @@ def collect(stage):
             for fname in files:
                 if fname.endswith(".pyc") or fname == ".DS_Store":
                     continue
+                if folder == "bin" and fname in ("aria2c", "aria2c.exe", "ca-certificates.crt"):
+                    continue  # 本地首次运行会解压出这些，不进包
                 if allowed and not fname.endswith(allowed):
                     continue
                 src = os.path.join(base, fname)

@@ -61,12 +61,11 @@ python scripts/aria2dl.py cancel <任务ID>
 
 | 目录 | 平台 | 来源 |
 | --- | --- | --- |
-| `bin/win-x64` | Windows 10/11 x64 | aria2 官方 1.37.0 |
-| `bin/linux-x64` | Linux x86_64（任意发行版） | abcfy2 静态构建 |
+| `bin/win-x64` | Windows 10/11 x64 | abcfy2 静态构建 |
+| `bin/linux-x64` | Linux x86_64（任意发行版） | abcfy2 musl 静态构建 |
 | `bin/macos-arm64` | Apple Silicon | jingjingxyk 静态构建 |
-| `bin/macos-x64` | Intel Mac | jingjingxyk 静态构建 |
 
-当前平台没有随包二进制时，回退到 PATH 里的 `aria2c`。不同平台的二进制来源与 SHA-256 见 `references/binaries.md`。
+二进制以 `.xz` 存放，首次运行时自动解压。**Intel Mac 不随包**，需要先 `brew install aria2`，脚本会自动用系统的。不同平台的来源与 SHA-256 见 `references/binaries.md`。
 
 ## 出问题怎么办
 

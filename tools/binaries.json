@@ -1,34 +1,29 @@
 {
   "aria2_version": "1.37.0",
+  "note": "二进制以 .xz 存放，首次使用时由 aria2dl.py / install.py 解压；哈希校验的是 .xz 文件本身。",
   "files": [
     {
-      "path": "bin/win-x64/aria2c.exe",
-      "sha256": "93c02a8dd3202f6a06bddfcd1b737ee6f6213fcc6ba3a1a6bb2f72e242d7103a",
-      "bytes": 7390208,
+      "path": "bin/win-x64/aria2c.exe.xz",
+      "sha256": "9cb9f9b5336566328acb873b54fff0d8c0e8ffe8ae57002851b0f5eadfe14683",
+      "bytes": 2368640,
       "source": "https://github.com/abcfy2/aria2-static-build/releases/download/1.37.0/aria2-x86_64-w64-mingw32_static.zip"
     },
     {
-      "path": "bin/linux-x64/aria2c",
-      "sha256": "80e577dc58348b96da46dd12d326bc99794b5021be395a3e890f2d67c8790c22",
-      "bytes": 14096008,
+      "path": "bin/linux-x64/aria2c.xz",
+      "sha256": "d02c1976b468f3237f260d211dcc1bedb0144b08cafbc91844ba3837eae466da",
+      "bytes": 3992688,
       "source": "https://github.com/abcfy2/aria2-static-build/releases/download/1.37.0/aria2-x86_64-linux-musl_static.zip"
     },
     {
-      "path": "bin/macos-arm64/aria2c",
-      "sha256": "bde54d61e6537c6877087e0acb7b97ca82fe04f4ac7566d6362ff54c900b4381",
-      "bytes": 6541320,
+      "path": "bin/macos-arm64/aria2c.xz",
+      "sha256": "82a0ec1a2edae009da477cdc91bbd561c01ed0ffb849173c6d8f3258f23b4111",
+      "bytes": 2074296,
       "source": "https://github.com/jingjingxyk/build-static-aria2/releases/download/v1.1.0/aria2c-1.37.0-macos-arm64.tar.xz"
     },
     {
-      "path": "bin/macos-x64/aria2c",
-      "sha256": "29229cbcde6f8728a7268a41f663b1e5a8286845a5cc6dec800cbd0861bcdd02",
-      "bytes": 6687128,
-      "source": "https://github.com/jingjingxyk/build-static-aria2/releases/download/v1.1.0/aria2c-1.37.0-macos-x64.tar.xz"
-    },
-    {
-      "path": "bin/ca-certificates.crt",
-      "sha256": "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12",
-      "bytes": 189475,
+      "path": "bin/ca-certificates.crt.xz",
+      "sha256": "4cb42b86f4d4c6c3a6f72cdb6748428a206151151e16cb5ec6675b6bfc6a0d64",
+      "bytes": 103068,
       "source": "https://curl.se/ca/cacert.pem"
     }
   ]

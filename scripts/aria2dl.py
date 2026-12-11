@@ -16,6 +16,7 @@
 """
 import argparse
 import json
+import lzma
 import os
 import platform
 import re
@@ -100,7 +101,7 @@ def exe_name():
 
 
 def find_aria2(explicit=None):
-    """返回 (路径, 来源)。先看包内，再看 PATH。"""
+    """返回 (路径, 来源)。先看包内（.xz 首次解压），再看 PATH。"""
     if explicit:
         path = os.path.abspath(explicit)
         return (path, "指定") if os.path.isfile(path) else (None, None)
@@ -114,6 +115,8 @@ def find_aria2(explicit=None):
             if os.path.isfile(path):
                 make_executable(path)
                 return path, "随包"
+            if ensure_extracted(path):
+                return path, "随包"
     for name in ("aria2c", "aria2c.exe"):
         found = shutil.which(name)
         if found:
@@ -126,8 +129,10 @@ def find_ca():
         # Windows 构建走 WinTLS，用系统信任库，自定义 CA 文件会被忽略。
         return None
     root = tool_root()
-    candidates = [os.path.join(root, "bin", "ca-certificates.crt")]
-    candidates += [
+    bundled = os.path.join(root, "bin", "ca-certificates.crt")
+    if ensure_extracted(bundled):
+        return bundled
+    candidates = [
         "/etc/ssl/certs/ca-certificates.crt",
         "/etc/pki/tls/certs/ca-bundle.crt",
         "/usr/local/etc/openssl/cert.pem",
@@ -143,6 +148,31 @@ def make_executable(path):
         mode = os.stat(path).st_mode
         if not mode & 0o111:
             os.chmod(path, mode | 0o755)
+
+
+def ensure_extracted(target):
+    """包里二进制以 .xz 存放，首次使用时解压到 target。原子替换，失败不留半截文件。"""
+    if os.path.isfile(target):
+        make_executable(target)
+        return True
+    xz = target + ".xz"
+    if not os.path.isfile(xz):
+        return False
+    tmp = target + ".part"
+    try:
+        with lzma.open(xz) as src, open(tmp, "wb") as dst:
+            shutil.copyfileobj(src, dst, 1 << 20)
+        os.replace(tmp, target)
+        make_executable(target)
+        return True
+    except (OSError, lzma.LZMAError) as exc:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        sys.stderr.write("解压 %s 失败：%s\n" % (xz, exc))
+        return False
 
 
 def aria2_version(exe):
@@ -432,12 +462,16 @@ def cmd_get(opts):
         check_url(url)
     exe, source = find_aria2(opts.aria2)
     if not exe:
-        message = (
-            "找不到 aria2c。随包二进制不覆盖当前平台（%s），系统 PATH 里也没有。"
-            "装一份 aria2（如 apt install aria2 / brew install aria2）后重试。"
-            % (platform_tag() or platform.system())
-        )
-        return fail(opts, message)
+        tag = platform_tag()
+        if tag == "macos-x64":
+            hint = "Intel Mac 没有随包 aria2c，装一份：brew install aria2，或从 GitHub 下官方构建放进 PATH。"
+        elif tag and tag.startswith("macos"):
+            hint = "装一份 aria2：brew install aria2。"
+        elif tag and tag.startswith("linux"):
+            hint = "装一份 aria2：apt install aria2 / dnf install aria2 / pacman -S aria2。"
+        else:
+            hint = "装一份 aria2，或把 aria2c 放进 PATH。"
+        return fail(opts, "找不到 aria2c（当前平台 %s）。%s" % (tag or platform.system(), hint))
     ca = find_ca()
 
     if opts.detach:
