@@ -25,7 +25,7 @@ jobs:
         run: |
           python scripts/aria2dl.py doctor --json
           python scripts/aria2dl.py get https://raw.githubusercontent.com/aria2/aria2/master/NEWS -d /tmp/smoke --json
-          test -x bin/linux-x64/aria2c
+          test -x scripts/linux-x64/aria2c
 
       - name: 校验产物
         run: |
