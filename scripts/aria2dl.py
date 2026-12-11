@@ -16,23 +16,34 @@
 """
 import argparse
 import json
-import lzma
 import os
 import platform
 import re
 import shutil
 import subprocess
 import sys
-import tarfile
 import time
 import urllib.parse
+import urllib.request
 import uuid
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 NAME = "aria2-for-agent"
-BUNDLE_NAME = "aria2c-bundle.tar.xz"
-BUNDLE_SHA256 = "71580127921a5b26a638f3c4659155009b2e58004d125fe7fa0b49d649fba583"
-BUNDLE_URL = "https://github.com/TechOtakuMeow/aria2-for-agent/releases/download/v{version}/aria2c-bundle.tar.xz"
+RELEASE_BASE = "https://github.com/TechOtakuMeow/aria2-for-agent/releases/download/v{version}/{asset}"
+ASSET_NAMES = {
+    "win-x64": "aria2c-win-x64.exe",
+    "linux-x64": "aria2c-linux-x64",
+    "macos-arm64": "aria2c-macos-arm64",
+    "macos-x64": "aria2c-macos-x64",
+}
+BINARY_SHA256 = {
+    "win-x64": "93c02a8dd3202f6a06bddfcd1b737ee6f6213fcc6ba3a1a6bb2f72e242d7103a",
+    "linux-x64": "80e577dc58348b96da46dd12d326bc99794b5021be395a3e890f2d67c8790c22",
+    "macos-arm64": "bde54d61e6537c6877087e0acb7b97ca82fe04f4ac7566d6362ff54c900b4381",
+    "macos-x64": "29229cbcde6f8728a7268a41f663b1e5a8286845a5cc6dec800cbd0861bcdd02",
+}
+CA_ASSET = "ca-certificates.crt"
+CA_SHA256 = "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12"
 
 DEFAULT_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -79,17 +90,16 @@ EXIT_REASONS = {
 # ---------------------------------------------------------------- 环境探测
 
 def tool_root():
-    """scripts/ 所在目录。源码布局是仓库根，包内布局是 scripts/ 的上一级。"""
+    """bin/ 所在目录。源码布局是仓库根，包内布局是 scripts/ 的上一级。"""
     here = os.path.dirname(os.path.abspath(__file__))
     for cand in (here, os.path.dirname(here)):
-        if os.path.isdir(os.path.join(cand, "scripts")):
+        if os.path.isdir(os.path.join(cand, "bin")):
             return cand
     return os.path.dirname(here)
 
 
 def binary_dir(root, tag=None):
-    """二进制与证书所在目录。SkillHub 版放在 scripts/ 下（平台只收文本目录）。"""
-    base = os.path.join(root, "scripts")
+    base = os.path.join(root, "bin")
     return os.path.join(base, tag) if tag else base
 
 
@@ -110,35 +120,53 @@ def exe_name():
     return "aria2c.exe" if os.name == "nt" else "aria2c"
 
 
-def extract_member(bundle, member, target):
-    """从 bundle 提取 member 到 target。原子替换，失败不留半截文件。"""
-    if os.path.isfile(target):
-        make_executable(target)
-        return target
-    tmp = target + ".part"
+def asset_url(asset):
+    """GitHub Release 资产地址。ARIA2FA_ASSET_BASE 可指向加速前缀。"""
+    base = os.environ.get("ARIA2FA_ASSET_BASE")
+    if base:
+        return base.rstrip("/") + "/" + asset
+    return RELEASE_BASE.format(version=VERSION, asset=asset)
+
+
+def download_asset(asset, dest, expected_sha):
+    """下载单个平台二进制或证书，校验后落地。轻量包首次使用走这里。"""
+    tmp = dest + ".part"
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    sys.stderr.write("首次使用，正在下载 %s …\n" % asset)
     try:
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        with tarfile.open(bundle, "r:xz") as tf:
-            try:
-                info = tf.getmember(member)
-            except KeyError:
-                return None
-            source = tf.extractfile(info)
-            if source is None:
-                return None
-            with source, open(tmp, "wb") as out:
-                shutil.copyfileobj(source, out, 1 << 20)
-        os.replace(tmp, target)
-        make_executable(target)
-        return target
-    except (OSError, lzma.LZMAError, tarfile.TarError) as exc:
+        req = urllib.request.Request(asset_url(asset), headers={"User-Agent": DEFAULT_UA})
+        with urllib.request.urlopen(req, timeout=120) as resp, open(tmp, "wb") as out:
+            total = int(resp.headers.get("Content-Length") or 0)
+            done = 0
+            while True:
+                chunk = resp.read(1 << 16)
+                if not chunk:
+                    break
+                out.write(chunk)
+                done += len(chunk)
+                if total and done % (1 << 20) < (1 << 16):
+                    sys.stderr.write("\r  已下载 %d%%" % (done * 100 // total))
+    except Exception as exc:
         if os.path.exists(tmp):
             try:
                 os.remove(tmp)
             except OSError:
                 pass
-        sys.stderr.write("解压 %s 失败：%s\n" % (bundle, exc))
+        sys.stderr.write("\n下载失败：%s\n" % exc)
         return None
+    sys.stderr.write("\n")
+
+    got = sha256_file(tmp)
+    if got != expected_sha:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        sys.stderr.write("校验失败：期望 %s，实际 %s\n" % (expected_sha[:12], got[:12]))
+        return None
+    os.replace(tmp, dest)
+    make_executable(dest)
+    return dest
 
 
 def find_aria2(explicit=None):
@@ -152,22 +180,17 @@ def find_aria2(explicit=None):
         for cand_tag in (tag, "win-x64" if tag == "win-arm64" else None):
             if not cand_tag:
                 continue
-            # 包内已提取
             path = os.path.join(binary_dir(root, cand_tag), exe_name())
             if os.path.isfile(path):
                 make_executable(path)
                 return path, "随包"
-            bundle = os.path.join(binary_dir(root), BUNDLE_NAME)
-            if os.path.isfile(bundle) and extract_member(bundle, "%s/%s" % (cand_tag, exe_name()), path):
-                return path, "随包"
-            # 用户缓存（SkillHub 轻量包首次使用后放在这里）
             cached = os.path.join(data_dir(), "bin", cand_tag, exe_name())
             if os.path.isfile(cached):
                 make_executable(cached)
                 return cached, "缓存"
-            # 轻量包：没有随包二进制，取一次并缓存
-            bundle = ensure_bundle(root)
-            if bundle and extract_member(bundle, "%s/%s" % (cand_tag, exe_name()), cached):
+            asset = ASSET_NAMES.get(cand_tag)
+            expected = BINARY_SHA256.get(cand_tag)
+            if asset and expected and download_asset(asset, cached, expected):
                 return cached, "已下载"
     for name in ("aria2c", "aria2c.exe"):
         found = shutil.which(name)
@@ -187,12 +210,6 @@ def find_ca():
     cached = os.path.join(data_dir(), "ca-certificates.crt")
     if os.path.isfile(cached):
         return cached
-    bundle = os.path.join(binary_dir(root), BUNDLE_NAME)
-    if os.path.isfile(bundle) and extract_member(bundle, "ca-certificates.crt", local):
-        return local
-    bundle = ensure_bundle(root)
-    if bundle and extract_member(bundle, "ca-certificates.crt", cached):
-        return cached
     for path in (
         "/etc/ssl/certs/ca-certificates.crt",
         "/etc/pki/tls/certs/ca-bundle.crt",
@@ -200,6 +217,8 @@ def find_ca():
     ):
         if os.path.isfile(path):
             return path
+    if download_asset(CA_ASSET, cached, CA_SHA256):
+        return cached
     return None
 
 
@@ -318,103 +337,6 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def download_bundle(url, dest):
-    """下载 bundle 到 dest，校验 sha256 后原子替换。urllib 足够，此时还没有 aria2。"""
-    import urllib.request
-
-    tmp = dest + ".part"
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
-    sys.stderr.write("首次使用，正在下载 aria2 内核（8.5 MB）…\n")
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": DEFAULT_UA})
-        with urllib.request.urlopen(req, timeout=60) as resp, open(tmp, "wb") as out:
-            total = int(resp.headers.get("Content-Length") or 0)
-            done = 0
-            while True:
-                chunk = resp.read(1 << 16)
-                if not chunk:
-                    break
-                out.write(chunk)
-                done += len(chunk)
-                if total and done % (1 << 20) < (1 << 16):
-                    sys.stderr.write("\r  已下载 %d%%" % (done * 100 // total))
-    except Exception as exc:
-        if os.path.exists(tmp):
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
-        sys.stderr.write("\n下载失败：%s\n" % exc)
-        return None
-    sys.stderr.write("\n")
-
-    got = sha256_file(tmp)
-    if got != BUNDLE_SHA256:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
-        sys.stderr.write("校验失败：期望 %s，实际 %s\n" % (BUNDLE_SHA256[:12], got[:12]))
-        return None
-    os.replace(tmp, dest)
-    return dest
-
-
-def ensure_bundle(root):
-    """定位可用的 bundle：包内 → 用户缓存 → 下载。"""
-    local = os.path.join(binary_dir(root), BUNDLE_NAME)
-    if os.path.isfile(local):
-        return local
-    cached = os.path.join(data_dir(), "cache", BUNDLE_NAME)
-    if os.path.isfile(cached) and sha256_file(cached) == BUNDLE_SHA256:
-        return cached
-    url = os.environ.get("ARIA2FA_BUNDLE_URL") or BUNDLE_URL.format(version=VERSION)
-    return download_bundle(url, cached)
-
-
-# ---------------------------------------------------------------- aria2 调用
-
-def aria2_args(exe, opts, ca, log_path=None, single=True):
-    threads = max(1, min(int(opts.threads), 16))
-    limit_flag = "--max-download-limit" if single else "--max-overall-download-limit"
-    args = [
-        exe,
-        "--no-conf=true",
-        "--enable-color=false",
-        "--console-log-level=warn",
-        "--show-console-readout=true" if opts.progress else "--show-console-readout=false",
-        "--summary-interval=5",
-        "--max-connection-per-server=%d" % threads,
-        "--split=%d" % threads,
-        "--min-split-size=1M",
-        "--continue=true",
-        "--max-tries=%d" % max(1, int(opts.retries)),
-        "--retry-wait=3",
-        "--connect-timeout=%d" % max(5, int(opts.timeout)),
-        "--timeout=%d" % max(5, int(opts.timeout)),
-        "--file-allocation=none",
-        "--auto-file-renaming=%s" % ("false" if opts.overwrite else "true"),
-        "--allow-overwrite=%s" % ("true" if opts.overwrite else "false"),
-        "--content-disposition-default-utf8=true",
-        "--user-agent=%s" % (opts.user_agent or DEFAULT_UA),
-    ]
-    if opts.insecure:
-        args.append("--check-certificate=false")
-    else:
-        args.append("--check-certificate=true")
-        if ca:
-            args.append("--ca-certificate=%s" % ca)
-    if opts.limit:
-        args.append("%s=%s" % (limit_flag, opts.limit))
-    if opts.proxy:
-        args.append("--all-proxy=%s" % opts.proxy)
-    for header in opts.header or []:
-        args.append("--header=%s" % header)
-    if log_path:
-        args += ["--log=%s" % log_path, "--log-level=notice"]
-    return args
-
-
 def locate_result(dest, name, before):
     """下载结束后定位落盘文件。"""
     try:
@@ -486,6 +408,47 @@ def clean_env():
     ):
         env.pop(key, None)
     return env
+
+
+def aria2_args(exe, opts, ca, log_path=None, single=True):
+    threads = max(1, min(int(opts.threads), 16))
+    limit_flag = "--max-download-limit" if single else "--max-overall-download-limit"
+    args = [
+        exe,
+        "--no-conf=true",
+        "--enable-color=false",
+        "--console-log-level=warn",
+        "--show-console-readout=true" if opts.progress else "--show-console-readout=false",
+        "--summary-interval=5",
+        "--max-connection-per-server=%d" % threads,
+        "--split=%d" % threads,
+        "--min-split-size=1M",
+        "--continue=true",
+        "--max-tries=%d" % max(1, int(opts.retries)),
+        "--retry-wait=3",
+        "--connect-timeout=%d" % max(5, int(opts.timeout)),
+        "--timeout=%d" % max(5, int(opts.timeout)),
+        "--file-allocation=none",
+        "--auto-file-renaming=%s" % ("false" if opts.overwrite else "true"),
+        "--allow-overwrite=%s" % ("true" if opts.overwrite else "false"),
+        "--content-disposition-default-utf8=true",
+        "--user-agent=%s" % (opts.user_agent or DEFAULT_UA),
+    ]
+    if opts.insecure:
+        args.append("--check-certificate=false")
+    else:
+        args.append("--check-certificate=true")
+        if ca:
+            args.append("--ca-certificate=%s" % ca)
+    if opts.limit:
+        args.append("%s=%s" % (limit_flag, opts.limit))
+    if opts.proxy:
+        args.append("--all-proxy=%s" % opts.proxy)
+    for header in opts.header or []:
+        args.append("--header=%s" % header)
+    if log_path:
+        args += ["--log=%s" % log_path, "--log-level=notice"]
+    return args
 
 
 def download_one(url, opts, exe, ca, log_path=None, progress_cb=None):

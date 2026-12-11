@@ -13,17 +13,13 @@
 """
 import argparse
 import io
-import lzma
 import os
-import platform
 import re
 import shutil
 import stat
 import sys
-import tarfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BUNDLE_NAME = "aria2c-bundle.tar.xz"
 
 CANDIDATES = [
     ("~/.workbuddy/skills", "WorkBuddy / CodeBuddy"),
@@ -67,93 +63,16 @@ def detect():
     return found
 
 
-def platform_tag():
-    system = platform.system()
-    machine = platform.machine().lower()
-    if system == "Windows":
-        return "win-x64"
-    if system == "Linux":
-        return "linux-arm64" if machine in ("aarch64", "arm64") else "linux-x64"
-    if system == "Darwin":
-        return "macos-arm64" if machine in ("arm64", "aarch64") else "macos-x64"
-    return None
-
-
-def unpack_binaries(dest):
-    """装完把本平台要用的二进制准备好：证书解 .xz，aria2c 从 tar.xz 提取。"""
-    tag = platform_tag()
-    exe = "aria2c.exe" if os.name == "nt" else "aria2c"
-    base_dir = os.path.join(dest, "scripts")
+def prepare_binaries(dest):
+    """完整包自带原始二进制，装完只需要补执行位；轻量包没有二进制，首次运行时自动取。"""
     count = 0
-
-    bundle = os.path.join(base_dir, BUNDLE_NAME)
-    if tag and os.path.isfile(bundle):
-        target = os.path.join(base_dir, tag, exe)
-        if not os.path.isfile(target):
-            try:
-                os.makedirs(os.path.dirname(target), exist_ok=True)
-                with tarfile.open(bundle, "r:xz") as tf:
-                    member = tf.getmember("%s/%s" % (tag, exe))
-                    source = tf.extractfile(member)
-                    with source, open(target + ".part", "wb") as out:
-                        shutil.copyfileobj(source, out, 1 << 20)
-                os.replace(target + ".part", target)
-                os.chmod(target, os.stat(target).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-                count += 1
-            except (OSError, KeyError, lzma.LZMAError, tarfile.TarError) as exc:
-                print("  提取 %s 失败：%s" % (exe, exc))
-
-    for base, _dirs, files in os.walk(base_dir):
+    for base, _dirs, files in os.walk(os.path.join(dest, "bin")):
         for fname in files:
-            if not fname.endswith(".xz") or fname == BUNDLE_NAME:
-                continue
-            src = os.path.join(base, fname)
-            target = src[:-3]
-            if os.path.isfile(target):
-                continue
-            try:
-                with lzma.open(src) as fh, open(target + ".part", "wb") as out:
-                    shutil.copyfileobj(fh, out, 1 << 20)
-                os.replace(target + ".part", target)
+            if fname.startswith("aria2c"):
+                path = os.path.join(base, fname)
+                os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
                 count += 1
-            except (OSError, lzma.LZMAError) as exc:
-                print("  解压 %s 失败：%s" % (fname, exc))
-
-    # 证书也在 bundle 里，Linux/macOS 要用
-    if os.path.isfile(bundle):
-        cert = os.path.join(base_dir, "ca-certificates.crt")
-        if not os.path.isfile(cert):
-            try:
-                with tarfile.open(bundle, "r:xz") as tf:
-                    source = tf.extractfile("ca-certificates.crt")
-                    with source, open(cert + ".part", "wb") as out:
-                        shutil.copyfileobj(source, out, 1 << 20)
-                os.replace(cert + ".part", cert)
-                count += 1
-            except (OSError, KeyError, lzma.LZMAError, tarfile.TarError) as exc:
-                print("  提取证书失败：%s" % (exc,))
     return count
-
-
-def remove_tree(path):
-    """逐层删除，避开沙箱把 shutil.rmtree 替换成回收站操作后失败的情况。"""
-    if not os.path.isdir(path):
-        return
-    for base, dirs, files in os.walk(path, topdown=False):
-        for name in files:
-            try:
-                os.remove(os.path.join(base, name))
-            except OSError:
-                pass
-        for name in dirs:
-            try:
-                os.rmdir(os.path.join(base, name))
-            except OSError:
-                pass
-    try:
-        os.rmdir(path)
-    except OSError:
-        pass
 
 
 def copy_to(path, force):
@@ -168,7 +87,7 @@ def copy_to(path, force):
         remove_tree(dest)
     os.makedirs(path, exist_ok=True)
     shutil.copytree(HERE, dest, ignore=lambda _d, names: [n for n in names if n in SKIP])
-    unpack_binaries(dest)
+    prepare_binaries(dest)
     print("  已装到 %s" % dest)
     return True
 

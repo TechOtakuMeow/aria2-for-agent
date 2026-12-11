@@ -40,12 +40,11 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 NAME = "aria2-for-agent"
-BUNDLE_NAME = "aria2c-bundle.tar.xz"
 
-INCLUDE_FILES = ["SKILL.md", "install.py", "LICENSE.md"]
-INCLUDE_DIRS = ["scripts", "references"]
-INCLUDE_GLOBS = {"references": (".md",), "scripts": (".py", ".xz")}
-UNPACKED = {"aria2c", "aria2c.exe", "ca-certificates.crt"}  # 首次运行解压出的产物，不进包
+INCLUDE_FILES = ["SKILL.md", "install.py", "LICENSE.md", "scripts/aria2dl.py"]
+INCLUDE_DIRS = ["bin", "references"]
+INCLUDE_GLOBS = {"references": (".md",)}
+SLIM_EXCLUDE = {"aria2c", "aria2c.exe", "ca-certificates.crt"}  # 轻量包不带二进制
 TOP_EXCLUDE = {
     "tools", "docs", ".github", ".cache", "dist", ".git", ".workbuddy",
     "README.md", ".gitignore", ".gitattributes", "archive",
@@ -119,9 +118,7 @@ def collect(stage, slim=False):
             for fname in files:
                 if fname.endswith(".pyc") or fname == ".DS_Store":
                     continue
-                if fname in UNPACKED:
-                    continue
-                if slim and fname == BUNDLE_NAME:
+                if slim and folder == "bin" and fname in SLIM_EXCLUDE:
                     continue  # 轻量包不含二进制，首次运行时下载
                 if allowed and not fname.endswith(allowed):
                     continue
@@ -129,7 +126,7 @@ def collect(stage, slim=False):
                 dst = os.path.join(target, rel_dir, fname)
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 shutil.copy2(src, dst)
-    # 可执行位（脚本包内一律可执行；二进制首次运行时才生成）
+    # 可执行位
     for rel in ("scripts/aria2dl.py", "install.py"):
         path = os.path.join(target, rel)
         if os.path.isfile(path):
@@ -185,7 +182,7 @@ def install(target):
     if os.path.isdir(dest):
         remove_tree(dest)
     shutil.copytree(target, dest)
-    for base, _dirs, files in os.walk(os.path.join(dest, "scripts")):
+    for base, _dirs, files in os.walk(os.path.join(dest, "bin")):
         for fname in files:
             if fname.startswith("aria2c"):
                 path = os.path.join(base, fname)
@@ -218,11 +215,10 @@ def main():
         print("  字节：%d" % os.path.getsize(full_zip))
         print("  sha256：%s" % sha256(full_zip))
 
-        # 轻量包：去掉 bundle，SkillHub 只收文本
-        bundle = os.path.join(target, "scripts", BUNDLE_NAME)
-        if os.path.isfile(bundle):
-            os.remove(bundle)
-        slim_zip = make_zip(target, os.path.abspath(args.out), version, "skill")
+        # 轻量包：不带二进制，SkillHub 只收文本
+        slim_stage = tempfile.mkdtemp(prefix="aria2fa-slim-")
+        slim_target = collect(slim_stage, slim=True)
+        slim_zip = make_zip(slim_target, os.path.abspath(args.out), version, "skill")
         slim_size = os.path.getsize(slim_zip)
         print("轻量包：%s" % slim_zip)
         print("  字节：%d" % slim_size)

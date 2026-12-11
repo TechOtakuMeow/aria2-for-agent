@@ -1,25 +1,41 @@
 {
   "aria2_version": "1.37.0",
-  "note": "四平台 aria2c 与 CA 证书打成一个 tar.xz 单流（共享压缩字典，比分散存放省 1.8 MB）。哈希校验的是 bundle 本身。完整包随包带它；SkillHub 轻量包首次运行时从 GitHub Release 下载同一份并校验。",
+  "note": "一个平台一个文件，原样存放。完整包直接带这些文件；SkillHub 轻量包不带，首次运行时按平台从 GitHub Release 下载其中一个并校验 sha256。",
   "files": [
     {
-      "path": "scripts/aria2c-bundle.tar.xz",
-      "sha256": "71580127921a5b26a638f3c4659155009b2e58004d125fe7fa0b49d649fba583",
-      "bytes": 8972660,
-      "members": {
-        "win-x64/aria2c.exe": "93c02a8dd3202f6a06bddfcd1b737ee6f6213fcc6ba3a1a6bb2f72e242d7103a",
-        "linux-x64/aria2c": "80e577dc58348b96da46dd12d326bc99794b5021be395a3e890f2d67c8790c22",
-        "macos-arm64/aria2c": "bde54d61e6537c6877087e0acb7b97ca82fe04f4ac7566d6362ff54c900b4381",
-        "macos-x64/aria2c": "29229cbcde6f8728a7268a41f663b1e5a8286845a5cc6dec800cbd0861bcdd02",
-        "ca-certificates.crt": "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12"
-      },
-      "sources": {
-        "win-x64": "https://github.com/abcfy2/aria2-static-build/releases/download/1.37.0/aria2-x86_64-w64-mingw32_static.zip",
-        "linux-x64": "https://github.com/abcfy2/aria2-static-build/releases/download/1.37.0/aria2-x86_64-linux-musl_static.zip",
-        "macos-arm64": "https://github.com/jingjingxyk/build-static-aria2/releases/download/v1.1.0/aria2c-1.37.0-macos-arm64.tar.xz",
-        "macos-x64": "https://github.com/jingjingxyk/build-static-aria2/releases/download/v1.1.0/aria2c-1.37.0-macos-x64.tar.xz",
-        "ca-certificates.crt": "https://curl.se/ca/cacert.pem"
-      }
+      "path": "bin/win-x64/aria2c.exe",
+      "sha256": "93c02a8dd3202f6a06bddfcd1b737ee6f6213fcc6ba3a1a6bb2f72e242d7103a",
+      "bytes": 7390208,
+      "asset": "aria2c-win-x64.exe",
+      "source": "https://github.com/abcfy2/aria2-static-build/releases/download/1.37.0/aria2-x86_64-w64-mingw32_static.zip"
+    },
+    {
+      "path": "bin/linux-x64/aria2c",
+      "sha256": "80e577dc58348b96da46dd12d326bc99794b5021be395a3e890f2d67c8790c22",
+      "bytes": 14096008,
+      "asset": "aria2c-linux-x64",
+      "source": "https://github.com/abcfy2/aria2-static-build/releases/download/1.37.0/aria2-x86_64-linux-musl_static.zip"
+    },
+    {
+      "path": "bin/macos-arm64/aria2c",
+      "sha256": "bde54d61e6537c6877087e0acb7b97ca82fe04f4ac7566d6362ff54c900b4381",
+      "bytes": 6541320,
+      "asset": "aria2c-macos-arm64",
+      "source": "https://github.com/jingjingxyk/build-static-aria2/releases/download/v1.1.0/aria2c-1.37.0-macos-arm64.tar.xz"
+    },
+    {
+      "path": "bin/macos-x64/aria2c",
+      "sha256": "29229cbcde6f8728a7268a41f663b1e5a8286845a5cc6dec800cbd0861bcdd02",
+      "bytes": 6687128,
+      "asset": "aria2c-macos-x64",
+      "source": "https://github.com/jingjingxyk/build-static-aria2/releases/download/v1.1.0/aria2c-1.37.0-macos-x64.tar.xz"
+    },
+    {
+      "path": "bin/ca-certificates.crt",
+      "sha256": "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12",
+      "bytes": 189475,
+      "asset": "ca-certificates.crt",
+      "source": "https://curl.se/ca/cacert.pem"
     }
   ]
 }

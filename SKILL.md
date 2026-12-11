@@ -4,7 +4,7 @@ slug: aria2-for-agent
 displayName: aria2 下载器
 display_name: aria2 下载器
 display_name_en: aria2 Downloader for Agents
-version: 1.0.0
+version: 1.0.1
 description: |
   用 aria2 内核下载 HTTP/HTTPS/FTP 文件：多连接加速、断点续传、限速、后台任务、结果可解析。
   随包带 Windows / Linux / macOS 的 aria2c，不依赖系统安装。
@@ -121,24 +121,22 @@ python scripts/aria2dl.py doctor --json
 
 ## 🧰 平台与随包二进制
 
-`scripts/aria2c-bundle.tar.xz` 一个文件装四个平台的 aria2c，首次运行时按当前平台提取到 `scripts/<平台>/`，最慢约 3 秒，只发生一次：
+`bin/` 下按平台放，一个平台一个文件：
 
-| bundle 内路径 | 平台 |
-| --- | --- |
-| `win-x64/aria2c.exe` | Windows 10/11 x64（含 ARM64 模拟） |
-| `linux-x64/aria2c` | Linux x86_64，musl 静态，任意发行版 |
-| `macos-arm64/aria2c` | Apple Silicon |
-| `macos-x64/aria2c` | Intel Mac |
+| 路径 | 平台 | 大小 |
+| --- | --- | --- |
+| `bin/win-x64/aria2c.exe` | Windows 10/11 x64（含 ARM64 模拟） | 7.0 MB |
+| `bin/linux-x64/aria2c` | Linux x86_64，musl 静态，任意发行版 | 13.4 MB |
+| `bin/macos-arm64/aria2c` | Apple Silicon | 6.2 MB |
+| `bin/macos-x64/aria2c` | Intel Mac | 6.4 MB |
 
-四个构建打成一个 xz 单流是为省体积：分开压 10.36 MB，合成后 8.56 MB，刚好压进 SkillHub 的 10 MB 上限。
+**首次使用**：完整包（GitHub 那份）直接就有这些文件；轻量包（SkillHub 那份）不含二进制，第一次下载时只取当前平台那一个，校验 SHA-256 后缓存到 `~/.aria2dl/bin/`，之后完全离线。第一次跑 `get` 如果卡在“正在下载 aria2c”，是正常现象，等它完成即可。
 
-**首次使用**：完整包（GitHub 那份）直接把二进制取出来；轻量包（SkillHub 那份）不含二进制，第一次下载时会从 GitHub Release 取 8.56 MB 的 bundle，校验 SHA-256 后缓存到 `~/.aria2dl`。这一步需要联网，之后完全离线。第一次跑 `get` 如果卡在“正在下载 aria2 内核”，是正常现象，等它完成即可。
+GitHub 直连慢时，设 `ARIA2FA_ASSET_BASE` 指向加速前缀（前缀 + 资产名，用 `github-download-auto-selector` 取地址），校验不会跳过。
 
-GitHub 直连慢时，用 `github-download-auto-selector` 拿一个加速前缀，设到环境变量 `ARIA2FA_BUNDLE_URL` 再跑：值必须是完整的 bundle 地址，校验不会跳过。
+当前平台不在表内（如 Linux arm64）时，脚本回退到 PATH 里的 `aria2c`，两个都没有会报错并给出安装命令。
 
-当前平台不在表内时，脚本回退到 PATH 里的 `aria2c`。两个都没有会明确报错，并给出对应平台的安装命令。
-
-**CA 证书**：Mozilla 根证书（`ca-certificates.crt`）也在同一个 bundle 里，首次运行时一并取出，供 Linux 与 macOS 的静态构建做 HTTPS 校验；Windows 构建使用系统信任库，忽略该文件。遇到 `SSL/TLS handshake failure` 且确认站点正常时，先换源或问用户，别默认关校验。
+**CA 证书**：包内带 `bin/ca-certificates.crt`（Mozilla 根证书），供 Linux 与 macOS 的静态构建做 HTTPS 校验；Windows 构建使用系统信任库，忽略该文件。轻量包在系统证书缺失时才会单独下载它。遇到 `SSL/TLS handshake failure` 且确认站点正常时，先换源或问用户，别默认关校验。
 
 ## 📄 许可
 

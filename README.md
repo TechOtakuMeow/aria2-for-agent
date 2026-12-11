@@ -18,8 +18,8 @@ AI 默认的下载姿势通常是单连接 `curl`：大文件慢，断了从头�
 
 | 包 | 大小 | 适合谁 |
 | --- | --- | --- |
-| `aria2-for-agent-1.0.0-full.zip` | 8.6 MB | 从 GitHub 下，离线开箱，装完就能用 |
-| `aria2-for-agent-1.0.0-skill.zip` | 约 60 KB | SkillHub 上架用（平台不收二进制），首次下载时自动取 8.6 MB 内核 |
+| `aria2-for-agent-1.0.1-full.zip` | 14.6 MB | 从 GitHub 下，离线开箱，装完就能用 |
+| `aria2-for-agent-1.0.1-skill.zip` | 约 45 KB | SkillHub 上架用（平台不收二进制），首次下载时自动取当前平台那 6–13 MB 内核 |
 
 解压后：
 
@@ -66,14 +66,14 @@ python scripts/aria2dl.py cancel <任务ID>
 
 ## 支持平台
 
-| bundle 内路径 | 平台 | 来源 |
+| 路径 | 平台 | 来源 |
 | --- | --- | --- |
-| `win-x64/aria2c.exe` | Windows 10/11 x64 | abcfy2 静态构建 |
-| `linux-x64/aria2c` | Linux x86_64（任意发行版） | abcfy2 musl 静态构建 |
-| `macos-arm64/aria2c` | Apple Silicon | jingjingxyk 静态构建 |
-| `macos-x64/aria2c` | Intel Mac | jingjingxyk 静态构建 |
+| `bin/win-x64/aria2c.exe` | Windows 10/11 x64 | abcfy2 静态构建 |
+| `bin/linux-x64/aria2c` | Linux x86_64（任意发行版） | abcfy2 musl 静态构建 |
+| `bin/macos-arm64/aria2c` | Apple Silicon | jingjingxyk 静态构建 |
+| `bin/macos-x64/aria2c` | Intel Mac | jingjingxyk 静态构建 |
 
-四个平台的二进制打在一个 `scripts/aria2c-bundle.tar.xz` 里，首次运行时按当前平台提取（约 3 秒，只一次）。这样整个包 8.6 MB，压进 SkillHub 的 10 MB 上限。来源与 SHA-256 见 `references/binaries.md`。
+一个平台一个文件，原样存放，装完直接用。轻量包首次运行时只下当前平台那一个，约 6–13 MB。来源与 SHA-256 见 `references/binaries.md`。
 
 ## 出问题怎么办
 

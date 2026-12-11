@@ -25,18 +25,21 @@ jobs:
         run: |
           python scripts/aria2dl.py doctor --json
           python scripts/aria2dl.py get https://raw.githubusercontent.com/aria2/aria2/master/NEWS -d /tmp/smoke --json
-          test -x scripts/linux-x64/aria2c
+          test -x bin/linux-x64/aria2c
 
       - name: 校验产物
         run: |
           ls -la dist
           python - <<'EOF'
           import glob, os
-          files = glob.glob("dist/*.zip")
-          assert len(files) == 1, files
-          assert os.path.getsize(files[0]) > 7 * 1024 * 1024, "技能包过小，二进制可能缺失"
-          assert os.path.getsize(files[0]) < 10 * 1024 * 1024, "超过 SkillHub 的 10 MB 上限"
-          print("产物:", files[0], os.path.getsize(files[0]), "字节")
+          full = glob.glob("dist/*-full.zip")
+          slim = glob.glob("dist/*-skill.zip")
+          assert len(full) == 1, full
+          assert len(slim) == 1, slim
+          assert os.path.getsize(full[0]) > 12 * 1024 * 1024, "完整包过小，二进制可能缺失"
+          assert os.path.getsize(slim[0]) < 1024 * 1024, "轻量包混进了二进制"
+          print("完整包:", full[0], os.path.getsize(full[0]))
+          print("轻量包:", slim[0], os.path.getsize(slim[0]))
           EOF
 
       - name: 留存装配产物
