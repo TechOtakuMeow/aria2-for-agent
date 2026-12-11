@@ -23,12 +23,14 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import time
 import urllib.parse
 import uuid
 
 VERSION = "1.0.0"
 NAME = "aria2-for-agent"
+BUNDLE_NAME = "aria2c-bundle.tar.xz"
 
 DEFAULT_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -100,8 +102,48 @@ def exe_name():
     return "aria2c.exe" if os.name == "nt" else "aria2c"
 
 
+def extract_from_bundle(root, tag):
+    """从 bin/aria2c-bundle.tar.xz 提取当前平台的 aria2c 到 bin/<tag>/。
+
+    四个平台的二进制打成一个 tar.xz 单流，共用压缩字典，比分散存放省 1.8 MB。
+    提取一个成员要先解压到它所在位置，最慢约 3 秒，只发生一次。
+    """
+    bundle = os.path.join(root, "bin", BUNDLE_NAME)
+    if not os.path.isfile(bundle):
+        return None
+    target = os.path.join(root, "bin", tag, exe_name())
+    if os.path.isfile(target):
+        make_executable(target)
+        return target
+    member = "%s/%s" % (tag, exe_name())
+    tmp = target + ".part"
+    try:
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with tarfile.open(bundle, "r:xz") as tf:
+            try:
+                info = tf.getmember(member)
+            except KeyError:
+                return None
+            source = tf.extractfile(info)
+            if source is None:
+                return None
+            with source, open(tmp, "wb") as out:
+                shutil.copyfileobj(source, out, 1 << 20)
+        os.replace(tmp, target)
+        make_executable(target)
+        return target
+    except (OSError, lzma.LZMAError, tarfile.TarError) as exc:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        sys.stderr.write("解压 %s 失败：%s\n" % (bundle, exc))
+        return None
+
+
 def find_aria2(explicit=None):
-    """返回 (路径, 来源)。先看包内（.xz 首次解压），再看 PATH。"""
+    """返回 (路径, 来源)。先看包内（首次从 bundle 提取），再看 PATH。"""
     if explicit:
         path = os.path.abspath(explicit)
         return (path, "指定") if os.path.isfile(path) else (None, None)
@@ -115,7 +157,7 @@ def find_aria2(explicit=None):
             if os.path.isfile(path):
                 make_executable(path)
                 return path, "随包"
-            if ensure_extracted(path):
+            if extract_from_bundle(root, cand_tag):
                 return path, "随包"
     for name in ("aria2c", "aria2c.exe"):
         found = shutil.which(name)

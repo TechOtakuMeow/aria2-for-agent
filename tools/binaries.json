@@ -1,24 +1,23 @@
 {
   "aria2_version": "1.37.0",
-  "note": "二进制以 .xz 存放，首次使用时由 aria2dl.py / install.py 解压；哈希校验的是 .xz 文件本身。",
+  "note": "四平台二进制打成一个 tar.xz 单流（共享压缩字典，比分散存放省 1.8 MB）。哈希校验的是 tar.xz 与证书 .xz 本身。首次运行从 bundle 提取当前平台。",
   "files": [
     {
-      "path": "bin/win-x64/aria2c.exe.xz",
-      "sha256": "9cb9f9b5336566328acb873b54fff0d8c0e8ffe8ae57002851b0f5eadfe14683",
-      "bytes": 2368640,
-      "source": "https://github.com/abcfy2/aria2-static-build/releases/download/1.37.0/aria2-x86_64-w64-mingw32_static.zip"
-    },
-    {
-      "path": "bin/linux-x64/aria2c.xz",
-      "sha256": "d02c1976b468f3237f260d211dcc1bedb0144b08cafbc91844ba3837eae466da",
-      "bytes": 3992688,
-      "source": "https://github.com/abcfy2/aria2-static-build/releases/download/1.37.0/aria2-x86_64-linux-musl_static.zip"
-    },
-    {
-      "path": "bin/macos-arm64/aria2c.xz",
-      "sha256": "82a0ec1a2edae009da477cdc91bbd561c01ed0ffb849173c6d8f3258f23b4111",
-      "bytes": 2074296,
-      "source": "https://github.com/jingjingxyk/build-static-aria2/releases/download/v1.1.0/aria2c-1.37.0-macos-arm64.tar.xz"
+      "path": "bin/aria2c-bundle.tar.xz",
+      "sha256": "8e34a99f14c7fa226e1c99218e86406899b8511086d85b75b9dd080f30ae4822",
+      "bytes": 8872660,
+      "members": {
+        "win-x64/aria2c.exe": "93c02a8dd3202f6a06bddfcd1b737ee6f6213fcc6ba3a1a6bb2f72e242d7103a",
+        "linux-x64/aria2c": "80e577dc58348b96da46dd12d326bc99794b5021be395a3e890f2d67c8790c22",
+        "macos-arm64/aria2c": "bde54d61e6537c6877087e0acb7b97ca82fe04f4ac7566d6362ff54c900b4381",
+        "macos-x64/aria2c": "29229cbcde6f8728a7268a41f663b1e5a8286845a5cc6dec800cbd0861bcdd02"
+      },
+      "sources": {
+        "win-x64": "https://github.com/abcfy2/aria2-static-build/releases/download/1.37.0/aria2-x86_64-w64-mingw32_static.zip",
+        "linux-x64": "https://github.com/abcfy2/aria2-static-build/releases/download/1.37.0/aria2-x86_64-linux-musl_static.zip",
+        "macos-arm64": "https://github.com/jingjingxyk/build-static-aria2/releases/download/v1.1.0/aria2c-1.37.0-macos-arm64.tar.xz",
+        "macos-x64": "https://github.com/jingjingxyk/build-static-aria2/releases/download/v1.1.0/aria2c-1.37.0-macos-x64.tar.xz"
+      }
     },
     {
       "path": "bin/ca-certificates.crt.xz",

@@ -59,13 +59,14 @@ python scripts/aria2dl.py cancel <任务ID>
 
 ## 支持平台
 
-| 目录 | 平台 | 来源 |
+| bundle 内路径 | 平台 | 来源 |
 | --- | --- | --- |
-| `bin/win-x64` | Windows 10/11 x64 | abcfy2 静态构建 |
-| `bin/linux-x64` | Linux x86_64（任意发行版） | abcfy2 musl 静态构建 |
-| `bin/macos-arm64` | Apple Silicon | jingjingxyk 静态构建 |
+| `win-x64/aria2c.exe` | Windows 10/11 x64 | abcfy2 静态构建 |
+| `linux-x64/aria2c` | Linux x86_64（任意发行版） | abcfy2 musl 静态构建 |
+| `macos-arm64/aria2c` | Apple Silicon | jingjingxyk 静态构建 |
+| `macos-x64/aria2c` | Intel Mac | jingjingxyk 静态构建 |
 
-二进制以 `.xz` 存放，首次运行时自动解压。**Intel Mac 不随包**，需要先 `brew install aria2`，脚本会自动用系统的。不同平台的来源与 SHA-256 见 `references/binaries.md`。
+四个平台的二进制打在一个 `bin/aria2c-bundle.tar.xz` 里，首次运行时按当前平台提取（约 3 秒，只一次）。这样整个包 8.6 MB，压进 SkillHub 的 10 MB 上限。来源与 SHA-256 见 `references/binaries.md`。
 
 ## 出问题怎么办
 

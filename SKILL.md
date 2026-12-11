@@ -121,19 +121,20 @@ python scripts/aria2dl.py doctor --json
 
 ## 🧰 平台与随包二进制
 
-`bin/` 下按平台放，二进制以 `.xz` 压缩存放，首次运行时自动解压到同目录：
+`bin/aria2c-bundle.tar.xz` 一个文件装四个平台的 aria2c，首次运行时按当前平台提取到 `bin/<平台>/`，最慢约 3 秒，只发生一次：
 
-| 目录 | 平台 |
+| bundle 内路径 | 平台 |
 | --- | --- |
-| `win-x64` | Windows 10/11 x64（含 ARM64 模拟） |
-| `linux-x64` | Linux x86_64，musl 静态，任意发行版 |
-| `macos-arm64` | Apple Silicon |
+| `win-x64/aria2c.exe` | Windows 10/11 x64（含 ARM64 模拟） |
+| `linux-x64/aria2c` | Linux x86_64，musl 静态，任意发行版 |
+| `macos-arm64/aria2c` | Apple Silicon |
+| `macos-x64/aria2c` | Intel Mac |
 
-**Intel Mac（macos-x64）没有随包二进制**，脚本会回退到 PATH 里的 `aria2c`；没有就提示 `brew install aria2`。首次解压约 1 秒，之后直接用解压好的可执行文件。
+四个构建打成一个 xz 单流是为省体积：分开压 10.36 MB，合成后 8.46 MB，刚好压进 SkillHub 的 10 MB 上限。
 
-当前平台目录不存在时，脚本同样回退到 PATH 里的 `aria2c`。两个都没有会明确报错，并给出对应平台的安装命令。
+当前平台不在表内时，脚本回退到 PATH 里的 `aria2c`。两个都没有会明确报错，并给出对应平台的安装命令。
 
-**CA 证书**：包内带 `bin/ca-certificates.crt.xz`（Mozilla 根证书），解压后供 Linux 与 macOS 的静态构建做 HTTPS 校验；Windows 构建使用系统信任库，忽略该文件。遇到 `SSL/TLS handshake failure` 且确认站点正常时，先换源或问用户，别默认关校验。
+**CA 证书**：包内带 `bin/ca-certificates.crt.xz`（Mozilla 根证书），首次使用时解压，供 Linux 与 macOS 的静态构建做 HTTPS 校验；Windows 构建使用系统信任库，忽略该文件。遇到 `SSL/TLS handshake failure` 且确认站点正常时，先换源或问用户，别默认关校验。
 
 ## 📄 许可
 

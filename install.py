@@ -15,12 +15,15 @@ import argparse
 import io
 import lzma
 import os
+import platform
 import re
 import shutil
 import stat
 import sys
+import tarfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+BUNDLE_NAME = "aria2c-bundle.tar.xz"
 
 CANDIDATES = [
     ("~/.workbuddy/skills", "WorkBuddy / CodeBuddy"),
@@ -64,12 +67,44 @@ def detect():
     return found
 
 
+def platform_tag():
+    system = platform.system()
+    machine = platform.machine().lower()
+    if system == "Windows":
+        return "win-x64"
+    if system == "Linux":
+        return "linux-arm64" if machine in ("aarch64", "arm64") else "linux-x64"
+    if system == "Darwin":
+        return "macos-arm64" if machine in ("arm64", "aarch64") else "macos-x64"
+    return None
+
+
 def unpack_binaries(dest):
-    """包里二进制是 .xz，装完解压成可执行文件；原 .xz 留着不影响。"""
+    """装完把本平台要用的二进制准备好：证书解 .xz，aria2c 从 tar.xz 提取。"""
+    tag = platform_tag()
+    exe = "aria2c.exe" if os.name == "nt" else "aria2c"
     count = 0
+
+    bundle = os.path.join(dest, "bin", BUNDLE_NAME)
+    if tag and os.path.isfile(bundle):
+        target = os.path.join(dest, "bin", tag, exe)
+        if not os.path.isfile(target):
+            try:
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                with tarfile.open(bundle, "r:xz") as tf:
+                    member = tf.getmember("%s/%s" % (tag, exe))
+                    source = tf.extractfile(member)
+                    with source, open(target + ".part", "wb") as out:
+                        shutil.copyfileobj(source, out, 1 << 20)
+                os.replace(target + ".part", target)
+                os.chmod(target, os.stat(target).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+                count += 1
+            except (OSError, KeyError, lzma.LZMAError, tarfile.TarError) as exc:
+                print("  提取 %s 失败：%s" % (exe, exc))
+
     for base, _dirs, files in os.walk(os.path.join(dest, "bin")):
         for fname in files:
-            if not fname.endswith(".xz"):
+            if not fname.endswith(".xz") or fname == BUNDLE_NAME:
                 continue
             src = os.path.join(base, fname)
             target = src[:-3]
